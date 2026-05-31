@@ -1,68 +1,43 @@
 from flask import Flask, render_template, request, redirect, url_for
-from urllib.parse import unquote
-import json
-import os
+from flask_sqlalchemy import SQLAlchemy
+from flask_migrate import Migrate
 from datetime import datetime
+import os
 
 app = Flask(__name__)
 
-# Имя файла для хранения записей
-DATA_FILE = 'diary_entries.json'
+# Конфигурация базы данных
+app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///diary.db'
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SECRET_KEY'] = 'your-secret-key-here'
+
+# Инициализация базы данных
+db = SQLAlchemy(app)
+migrate = Migrate(app, db)
 
 
-# Функция загрузки записей из JSON файла
-def load_entries():
-    if os.path.exists(DATA_FILE):
-        # Проверяем, что файл не пустой
-        if os.path.getsize(DATA_FILE) > 0:
-            with open(DATA_FILE, 'r', encoding='utf-8') as f:
-                try:
-                    entries = json.load(f)
-                    # Проверяем, что загрузился словарь
-                    if isinstance(entries, dict):
-                        return entries
-                    else:
-                        return {}
-                except json.JSONDecodeError:
-                    return {}
-        else:
-            return {}
-    else:
-        # Файла нет - возвращаем пустой словарь
-        return {}
+# Модель Notes (создана с учетом будущего добавления subtitle)
+class Notes(db.Model):
+    __tablename__ = 'notes'
 
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(200), nullable=False)
+    subtitle = db.Column(db.String(200), nullable=True)  # Будет добавлено позже
+    content = db.Column(db.Text, nullable=False)
+    date = db.Column(db.String(20), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
-# Функция сохранения записей в JSON файл
-def save_entries(entries):
-    with open(DATA_FILE, 'w', encoding='utf-8') as f:
-        json.dump(entries, f, ensure_ascii=False, indent=4)
+    def __repr__(self):
+        return f'<Notes {self.title}>'
 
-
-# Функция сортировки записей от новых к старым
-def sort_entries_by_date(entries):
-    """
-    Сортирует записи по дате от новых к старым
-    """
-    if not entries:
-        return {}
-
-    # Преобразуем словарь в список кортежей (id, запись) и сортируем
-    sorted_items = sorted(
-        entries.items(),
-        key=lambda x: x[1]['date'],  # Сортируем по полю date
-        reverse=True  # reverse=True = от новых к старым (убывание)
-    )
-    # Преобразуем обратно в словарь (для сохранения порядка в Python 3.7+)
-    return dict(sorted_items)
-
-
-# Загружаем записи при старте приложения
-diary_entries = load_entries()
-# Сортируем записи при загрузке (если есть)
-if diary_entries:
-    diary_entries = sort_entries_by_date(diary_entries)
-# Определяем следующий доступный ID
-next_id = max(map(int, diary_entries.keys())) + 1 if diary_entries else 1
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'title': self.title,
+            'subtitle': self.subtitle,
+            'content': self.content,
+            'date': self.date
+        }
 
 
 @app.route('/')
@@ -118,13 +93,13 @@ def blog():
 
 @app.route('/notes', methods=['GET', 'POST'])
 def notes():
-    global next_id, diary_entries
     message = None
 
     if request.method == 'POST':
         title = request.form.get('title', '').strip()
         content = request.form.get('content', '').strip()
         date = request.form.get('date', '').strip()
+        subtitle = request.form.get('subtitle', '').strip()  # Новое поле
 
         # Если дата не указана, ставим сегодняшнюю
         if not date:
@@ -132,43 +107,41 @@ def notes():
 
         if title and content:
             # Проверяем, нет ли уже записи с таким заголовком
-            exists = False
-            for entry in diary_entries.values():
-                if entry['title'] == title:
-                    exists = True
-                    break
+            existing_note = Notes.query.filter_by(title=title).first()
 
-            if not exists:
-                diary_entries[str(next_id)] = {
-                    'title': title,
-                    'content': content,
-                    'date': date
-                }
-                # Сортируем записи после добавления
-                diary_entries = sort_entries_by_date(diary_entries)
-                save_entries(diary_entries)  # Сохраняем в файл
-                next_id += 1
+            if not existing_note:
+                # Создаем новую запись в БД
+                new_note = Notes(
+                    title=title,
+                    subtitle=subtitle if subtitle else None,
+                    content=content,
+                    date=date
+                )
+                db.session.add(new_note)
+                db.session.commit()
                 message = f"✅ Запись '{title}' успешно добавлена!"
             else:
                 message = f"⚠️ Запись с заголовком '{title}' уже существует!"
         else:
             message = "❌ Пожалуйста, заполните заголовок и текст записи!"
 
-    # Записи уже отсортированы в global diary_entries
-    return render_template('notes.html', entries=diary_entries, message=message,
+    # Получаем все записи из БД и сортируем по дате (от новых к старым)
+    all_notes = Notes.query.order_by(Notes.date.desc()).all()
+
+    return render_template('notes.html',
+                           entries=all_notes,
+                           message=message,
                            today_date=datetime.now().strftime('%Y-%m-%d'))
 
 
 @app.route('/delete/<int:entry_id>')
 def delete_entry(entry_id):
-    global diary_entries
-    entry_id_str = str(entry_id)
+    note = Notes.query.get(entry_id)
 
-    if entry_id_str in diary_entries:
-        deleted_title = diary_entries[entry_id_str]['title']
-        del diary_entries[entry_id_str]
-        # Сохраняем изменения в файл
-        save_entries(diary_entries)
+    if note:
+        deleted_title = note.title
+        db.session.delete(note)
+        db.session.commit()
         message = f"✅ Запись '{deleted_title}' удалена!"
     else:
         message = "❌ Запись не найдена!"
@@ -178,52 +151,48 @@ def delete_entry(entry_id):
 
 @app.route('/edit/<int:entry_id>', methods=['GET', 'POST'])
 def edit_entry(entry_id):
-    global diary_entries
-    entry_id_str = str(entry_id)
+    note = Notes.query.get(entry_id)
 
-    if entry_id_str not in diary_entries:
+    if not note:
         return redirect(url_for('notes'))
 
     if request.method == 'POST':
         title = request.form.get('title', '').strip()
+        subtitle = request.form.get('subtitle', '').strip()
         content = request.form.get('content', '').strip()
         date = request.form.get('date', '').strip()
 
         if title and content and date:
-            diary_entries[entry_id_str] = {
-                'title': title,
-                'content': content,
-                'date': date
-            }
-            # После редактирования сортируем записи заново
-            diary_entries = sort_entries_by_date(diary_entries)
-            save_entries(diary_entries)
+            note.title = title
+            note.subtitle = subtitle if subtitle else None
+            note.content = content
+            note.date = date
+            db.session.commit()
             return redirect(url_for('notes'))
 
-    entry = diary_entries[entry_id_str]
-    return render_template('edit_note.html', entry=entry, entry_id=entry_id)
+    return render_template('edit_note.html', entry=note, entry_id=entry_id)
 
 
-# Дополнительный маршрут для отображения статистики по записям
 @app.route('/notes/stats')
 def notes_stats():
-    global diary_entries
-    total_entries = len(diary_entries)
+    total_entries = Notes.query.count()
 
     if total_entries > 0:
         # Самая новая запись
-        newest = list(diary_entries.values())[0] if diary_entries else None
+        newest = Notes.query.order_by(Notes.date.desc()).first()
         # Самая старая запись
-        oldest = list(diary_entries.values())[-1] if diary_entries else None
+        oldest = Notes.query.order_by(Notes.date.asc()).first()
     else:
         newest = None
         oldest = None
 
     return render_template('notes_stats.html',
                            total=total_entries,
-                           newest=newest,
-                           oldest=oldest)
+                           newest=newest.to_dict() if newest else None,
+                           oldest=oldest.to_dict() if oldest else None)
 
 
 if __name__ == '__main__':
+    with app.app_context():
+        db.create_all()  # Создаем таблицы, если их нет
     app.run(debug=True)

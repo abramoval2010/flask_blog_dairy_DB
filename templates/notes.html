@@ -29,6 +29,11 @@
                 </div>
 
                 <div class="form-group">
+                    <label for="subtitle">Подзаголовок (необязательно):</label>
+                    <input type="text" id="subtitle" name="subtitle" placeholder="Краткое описание или настроение">
+                </div>
+
+                <div class="form-group">
                     <label for="date">Дата:</label>
                     <input type="date" id="date" name="date" value="{{ today_date }}">
                     <small class="form-hint">📅 Выберите дату (по умолчанию - сегодня)</small>
@@ -49,7 +54,7 @@
             {% endif %}
         </div>
 
-        <!-- Вывод записей из словарика -->
+        <!-- Вывод записей из БД -->
         <div class="notes-list">
             <div class="list-header">
                 <h3>📝 Мои записи</h3>
@@ -62,17 +67,22 @@
 
             {% if entries %}
                 <div class="entries-grid">
-                    {% for id, entry in entries.items() %}
-                    <article class="note-card" data-date="{{ entry.date }}">
+                    {% for note in entries %}
+                    <article class="note-card" data-date="{{ note.date }}">
                         <div class="note-header">
-                            <h4>{{ entry.title }}</h4>
+                            <div>
+                                <h4>{{ note.title }}</h4>
+                                {% if note.subtitle %}
+                                <h5 class="note-subtitle">{{ note.subtitle }}</h5>
+                                {% endif %}
+                            </div>
                             <div class="note-actions">
-                                <a href="{{ url_for('edit_entry', entry_id=id) }}"
+                                <a href="{{ url_for('edit_entry', entry_id=note.id) }}"
                                    class="edit-btn"
                                    title="Редактировать">
                                     ✏️
                                 </a>
-                                <a href="{{ url_for('delete_entry', entry_id=id) }}"
+                                <a href="{{ url_for('delete_entry', entry_id=note.id) }}"
                                    class="delete-btn"
                                    onclick="return confirm('Вы уверены, что хотите удалить эту запись?')"
                                    title="Удалить">
@@ -81,7 +91,7 @@
                             </div>
                         </div>
                         <div class="note-date">
-                            📅 {{ entry.date }}
+                            📅 {{ note.date }}
                             {% if loop.first %}
                                 <span class="badge-new">✨ Новейшая</span>
                             {% endif %}
@@ -90,11 +100,11 @@
                             {% endif %}
                         </div>
                         <div class="note-content">
-                            <p>{{ entry.content }}</p>
+                            <p>{{ note.content }}</p>
                         </div>
                         <div class="note-footer">
-                            <small>📝 {{ entry.content|length }} символов</small>
-                            <small>🆔 ID: {{ id }}</small>
+                            <small>📝 {{ note.content|length }} символов</small>
+                            <small>🆔 ID: {{ note.id }}</small>
                         </div>
                     </article>
                     {% endfor %}
