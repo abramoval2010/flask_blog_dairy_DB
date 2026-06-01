@@ -11,25 +11,41 @@
         <h1>✨ Мой путь в IT: Достижения и навыки ✨</h1>
         <nav>
             <ul>
-                <li><a href="{{ url_for('blog') }}">🏠 Главная</a></li>
-                <li><a href="{{ url_for('blog') }}#about">👤 Обо мне</a></li>
-                <li><a href="{{ url_for('blog') }}#achievements">🏆 Достижения</a></li>
-                <li><a href="{{ url_for('blog') }}#skills">📚 Навыки</a></li>
-                <li><a href="{{ url_for('blog') }}#progress">📊 Прогресс</a></li>
-                <li><a href="{{ url_for('notes') }}">📔 Дневник</a></li>
+                {% if session.user_id %}
+                    {# Меню для АВТОРИЗОВАННЫХ пользователей #}
+                    <li><a href="{{ url_for('blog') }}">🏠 Главная</a></li>
+                    <li><a href="{{ url_for('blog') }}#about">👤 Обо мне</a></li>
+                    <li><a href="{{ url_for('blog') }}#achievements">🏆 Достижения</a></li>
+                    <li><a href="{{ url_for('blog') }}#skills">📚 Навыки</a></li>
+                    <li><a href="{{ url_for('blog') }}#progress">📊 Прогресс</a></li>
+                    <li><a href="{{ url_for('notes') }}">📔 Дневник</a></li>
+                    <li><a href="{{ url_for('logout') }}">🚪 Выход ({{ session.username }})</a></li>
+                {% else %}
+                    {# Меню для НЕАВТОРИЗОВАННЫХ пользователей - ТОЛЬКО регистрация и вход #}
+                    <li><a href="{{ url_for('register') }}">📝 Регистрация</a></li>
+                    <li><a href="{{ url_for('login') }}">🔐 Вход</a></li>
+                {% endif %}
             </ul>
         </nav>
     </header>
 
     <main>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="flash-message flash-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
         {% block content %}
         {% endblock %}
     </main>
 
     <footer>
-        <p>© 2026 Александр | Мой блог о достижениях в IT</p>
+        <p>© 2025 Александр | Мой блог о достижениях в IT</p>
         <address>Связь со мной: <a href="mailto:abramoval@yandex.ru">abramoval@yandex.ru</a></address>
-        <small>Последнее обновление: май 2026</small>
+        <small>Последнее обновление: январь 2025</small>
     </footer>
 </body>
 </html>

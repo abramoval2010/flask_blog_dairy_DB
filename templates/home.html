@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Добро пожаловать{% endblock %}
+
+{% block content %}
+<div class="home-container">
+    <div class="hero-section">
+        <h1 class="hero-title">✨ Добро пожаловать в мой блог ✨</h1>
+        <p class="hero-subtitle">Блог о достижениях и навыках в IT</p>
+
+        <div class="auth-buttons">
+            <a href="{{ url_for('register') }}" class="auth-btn register-btn">
+                📝 Регистрация
+            </a>
+            <a href="{{ url_for('login') }}" class="auth-btn login-btn">
+                🔐 Вход
+            </a>
+        </div>
+
+        <div class="hero-features">
+            <div class="feature">
+                <span class="feature-icon">📔</span>
+                <p>Ведите дневник программиста</p>
+            </div>
+            <div class="feature">
+                <span class="feature-icon">📊</span>
+                <p>Отслеживайте прогресс</p>
+            </div>
+            <div class="feature">
+                <span class="feature-icon">🔒</span>
+                <p>Ваши данные в безопасности</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
